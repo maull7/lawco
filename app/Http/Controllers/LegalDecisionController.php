@@ -717,8 +717,9 @@ class LegalDecisionController extends Controller
         return $exporter->download([
             'kategori' => trim((string) $request->input('kategori', '')),
             'peradilan' => trim((string) $request->input('peradilan', '')),
-            'periode' => trim((string) $request->input('periode', 'putus')),
-            'tahun' => $request->input('year'),
+            'periode' => trim((string) $request->input('periode', 'putus')) ?: 'putus',
+            // Tanpa filter tahun, total portal ratusan ribu putusan tidak bisa dibandingkan; pakai tahun berjalan.
+            'tahun' => $request->input('year') ?: now()->year,
         ], $recap['userDownloadStats'], $recap['recapPeriodLabel']);
     }
 

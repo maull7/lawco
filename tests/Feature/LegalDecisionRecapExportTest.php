@@ -130,4 +130,15 @@ class LegalDecisionRecapExportTest extends TestCase
 
         $this->assertSame(['TUN', '2', '2', '1', '0', '0', '1', '1', '50,00%', 'Belum'], $rows[0]);
     }
+
+    public function test_export_without_year_defaults_to_current_year(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 30));
+        $this->storePage(1, ['https://ma.test/a'], 1);
+        $this->mock(LegalDecisionRecapExporter::class)->shouldReceive('download')->once()
+            ->withArgs(fn (array $filters): bool => $filters['tahun'] === 2026 && $filters['periode'] === 'putus')
+            ->andReturn(response()->download(__FILE__));
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->get(route('legal-decisions.downloads.export'))->assertOk();
+    }
 }
