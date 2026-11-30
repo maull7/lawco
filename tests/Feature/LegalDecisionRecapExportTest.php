@@ -68,7 +68,7 @@ class LegalDecisionRecapExportTest extends TestCase
         $this->assertSame([['Adi', 'Perdata', 'Perdata > Wanprestasi', '1', '1', '2']], $rows);
     }
 
-    public function test_directory_recap_compares_portal_counts_with_unique_downloads(): void
+    public function test_directory_recap_matches_download_sidebar_counts(): void
     {
         $user = User::factory()->create();
         $service = app(LegalDecisionPdfService::class);
@@ -86,9 +86,9 @@ class LegalDecisionRecapExportTest extends TestCase
         DownloadedLegalDecision::create(['user_id' => $user->id, 'title' => 'Q', 'source_url' => 'https://ma.test/q', 'classification' => 'Pajak', 'metadata' => ['queued_at' => now()->toIso8601String()]]);
 
         $this->assertSame([
-            ['Semua Direktori', '1000', '2', '998', '0,2000%'],
-            ['Perdata', '600', '2', '598', '0,3333%'],
-            ['Pajak', '400', '0', '400', '0,0000%'],
+            ['Semua Direktori', '1000', '4', '0', '1', '3', '996', '0,4000%'],
+            ['Perdata', '600', '3', '0', '0', '3', '597', '0,5000%'],
+            ['Pajak', '400', '1', '0', '1', '0', '399', '0,2500%'],
         ], app(LegalDecisionRecapExporter::class)->directoryRecap());
     }
 
