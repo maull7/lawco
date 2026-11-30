@@ -46,7 +46,7 @@ class LegalDecisionRecapExporter
         ];
 
         return $this->writeWorkbook('rekap-putusan-ma-'.now()->format('Ymd-His').'.xlsx', [
-            ['name' => 'Rekap Direktori', 'header' => ['Direktori', 'Total di Portal MA', 'Bisa Diakses (maks '.number_format(self::MAX_PAGE * self::PER_PAGE, 0, ',', '.').')', 'Tercatat Di-download', 'PDF Tersedia', 'Antrian', 'PDF Tidak Ada', 'Belum Di-download', 'Persentase', 'Status'], 'rows' => $this->directoryRecap(), 'widths' => [32, 20, 24, 22, 15, 11, 16, 20, 13, 14]],
+            ['name' => 'Rekap Direktori', 'header' => ['Direktori', 'Total di Portal MA', 'Bisa Diakses (maks '.number_format(self::MAX_PAGE * self::PER_PAGE, 0, ',', '.').')', 'Tercatat Di-download', 'PDF Tersedia', 'Antrian', 'PDF Tidak Ada', 'Belum Di-download', 'Persentase', 'Status'], 'rows' => $this->directoryRecap($filters), 'widths' => [32, 20, 24, 22, 15, 11, 16, 20, 13, 14]],
             ['name' => 'Rekap Pengunduh', 'header' => ['Nama', 'Email', 'Berhasil', 'Gagal', 'Total', 'Antrian', 'Diunduh Ulang', 'Berhasil (Jam Ini)', 'Gagal (Jam Ini)', 'Rata-rata / Menit'], 'rows' => $this->userRecap($userStats), 'widths' => [24, 30, 12, 10, 12, 10, 14, 17, 15, 17]],
             ['name' => 'Pengunduh per Direktori', 'header' => ['Nama', 'Direktori', 'Klasifikasi', 'Berhasil', 'PDF Tidak Ada', 'Total'], 'rows' => $this->userDirectoryRecap($userStats), 'widths' => [24, 26, 50, 12, 12, 12]],
             ['name' => 'Ringkasan', 'header' => ['Keterangan', 'Nilai'], 'rows' => $summary, 'widths' => [36, 100]],
@@ -140,11 +140,14 @@ class LegalDecisionRecapExporter
     /**
      * Jumlah per direktori di portal (kartu "Direktori" halaman Putusan MA langsung) dibandingkan jumlah yang sudah di-download.
      *
+     * Mengikuti filter aktif (peradilan, periode, tahun); kategori diabaikan karena sheet ini merinci per direktori.
+     *
+     * @param  array{kategori?: string, peradilan?: string, periode?: string, tahun?: mixed}  $filters
      * @return array<int, array<int, string>>
      */
-    public function directoryRecap(): array
+    public function directoryRecap(array $filters = []): array
     {
-        $mainParams = $this->pdfService->livePageParams([]);
+        $mainParams = $this->pdfService->livePageParams([...$filters, 'kategori' => '', 'page' => 1]);
         $portalItems = collect($this->pdfService->cachedLivePage($mainParams)['data']['sidebar_filters']
             ?? $this->pdfService->latestFilterSummary($mainParams)['sidebar_filters'] ?? [])
             ->first(fn (array $card): bool => strtolower($card['title'] ?? '') === 'direktori')['items'] ?? [];
@@ -152,7 +155,17 @@ class LegalDecisionRecapExporter
             return [['Data direktori portal belum ter-cache. Buka halaman Putusan MA (langsung) dulu.', '', '', '', '', '', '', '', '', '']];
         }
         // Rumus sama dengan sidebar Direktori halaman Download (count(*) per direktori teratas), dirinci per status PDF.
-        $countBy = fn (Builder $query): Collection => $query->selectRaw('classification, count(*) as total')->groupBy('classification')->get()
+        $year = $mainParams['tahun'];
+        $peradilan = Str::after($mainParams['peradilan'], 'pengadilan/');
+        // Filter tahun sama dengan downloadedRowsForFilter di LegalDecisionController.
+        $countBy = fn (Builder $query): Collection => $query
+            ->when($year > 0, fn (Builder $q) => match ($mainParams['periode']) {
+                'upload' => $q->where('tgl_upload', 'like', "%{$year}%"),
+                'regis' => $q->where('tgl_register', 'like', "%{$year}%"),
+                default => $q->where(fn (Builder $sq) => $sq->where('tgl_putus', 'like', "%{$year}%")->orWhere('year', $year)),
+            })
+            ->selectRaw('classification, court_name, count(*) as total')->groupBy('classification', 'court_name')->get()
+            ->filter(fn ($row): bool => $peradilan === '' || Str::slug((string) $row->court_name) === $peradilan)
             ->groupBy(fn ($row): string => Str::slug(explode('>', (string) $row->classification)[0]))
             ->map(fn ($rows): int => (int) $rows->sum('total'));
         $recorded = $countBy(DownloadedLegalDecision::query());

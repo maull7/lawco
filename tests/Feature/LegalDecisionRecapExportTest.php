@@ -114,4 +114,20 @@ class LegalDecisionRecapExportTest extends TestCase
 
         $this->assertSame([['Pajak', '16831', '9980', '9980', '0', '0', '9980', '0', '100,00%', 'Sudah semua']], app(LegalDecisionRecapExporter::class)->directoryRecap());
     }
+
+    public function test_directory_recap_follows_year_filter(): void
+    {
+        $user = User::factory()->create();
+        $service = app(LegalDecisionPdfService::class);
+        $service->storeLivePage($service->livePageParams(['tahun' => 2026]), [
+            'items' => [['judul' => 'X', 'url' => 'https://ma.test/x']],
+            'sidebar_filters' => [['title' => 'Direktori', 'items' => [['label' => 'TUN', 'kategori' => 'tun', 'count' => '2']]]],
+        ]);
+        DownloadedLegalDecision::create(['user_id' => $user->id, 'title' => 'A', 'source_url' => 'https://ma.test/a', 'classification' => 'TUN', 'tgl_putus' => '2026-01-05']);
+        DownloadedLegalDecision::create(['user_id' => $user->id, 'title' => 'B', 'source_url' => 'https://ma.test/b', 'classification' => 'TUN', 'tgl_putus' => '2025-01-05']);
+
+        $rows = app(LegalDecisionRecapExporter::class)->directoryRecap(['tahun' => 2026, 'periode' => 'putus']);
+
+        $this->assertSame(['TUN', '2', '2', '1', '0', '0', '1', '1', '50,00%', 'Belum'], $rows[0]);
+    }
 }
