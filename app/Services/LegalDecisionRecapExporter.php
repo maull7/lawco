@@ -46,7 +46,7 @@ class LegalDecisionRecapExporter
         ];
 
         return $this->writeWorkbook('rekap-putusan-ma-'.now()->format('Ymd-His').'.xlsx', [
-            ['name' => 'Rekap Direktori', 'header' => ['Direktori', 'Jumlah di Putusan MA', 'Tercatat Di-download', 'PDF Tersedia', 'Antrian', 'PDF Tidak Ada', 'Belum Di-download', 'Persentase'], 'rows' => $this->directoryRecap(), 'widths' => [32, 22, 22, 15, 11, 16, 20, 13]],
+            ['name' => 'Rekap Direktori', 'header' => ['Direktori', 'Total di Portal MA', 'Bisa Diakses (maks '.number_format(self::MAX_PAGE * self::PER_PAGE, 0, ',', '.').')', 'Tercatat Di-download', 'PDF Tersedia', 'Antrian', 'PDF Tidak Ada', 'Belum Di-download', 'Persentase', 'Status'], 'rows' => $this->directoryRecap(), 'widths' => [32, 20, 24, 22, 15, 11, 16, 20, 13, 14]],
             ['name' => 'Rekap Pengunduh', 'header' => ['Nama', 'Email', 'Berhasil', 'Gagal', 'Total', 'Antrian', 'Diunduh Ulang', 'Berhasil (Jam Ini)', 'Gagal (Jam Ini)', 'Rata-rata / Menit'], 'rows' => $this->userRecap($userStats), 'widths' => [24, 30, 12, 10, 12, 10, 14, 17, 15, 17]],
             ['name' => 'Pengunduh per Direktori', 'header' => ['Nama', 'Direktori', 'Klasifikasi', 'Berhasil', 'PDF Tidak Ada', 'Total'], 'rows' => $this->userDirectoryRecap($userStats), 'widths' => [24, 26, 50, 12, 12, 12]],
             ['name' => 'Ringkasan', 'header' => ['Keterangan', 'Nilai'], 'rows' => $summary, 'widths' => [36, 100]],
@@ -149,7 +149,7 @@ class LegalDecisionRecapExporter
             ?? $this->pdfService->latestFilterSummary($mainParams)['sidebar_filters'] ?? [])
             ->first(fn (array $card): bool => strtolower($card['title'] ?? '') === 'direktori')['items'] ?? [];
         if ($portalItems === []) {
-            return [['Data direktori portal belum ter-cache. Buka halaman Putusan MA (langsung) dulu.', '', '', '', '', '', '', '']];
+            return [['Data direktori portal belum ter-cache. Buka halaman Putusan MA (langsung) dulu.', '', '', '', '', '', '', '', '', '']];
         }
         // Rumus sama dengan sidebar Direktori halaman Download (count(*) per direktori teratas), dirinci per status PDF.
         $countBy = fn (Builder $query): Collection => $query->selectRaw('classification, count(*) as total')->groupBy('classification')->get()
@@ -165,16 +165,21 @@ class LegalDecisionRecapExporter
             $pick = fn (Collection $counts): int => $isAll ? (int) $counts->sum() : (int) $counts->get(Str::slug($label), 0);
             $portal = (int) preg_replace('/\D/', '', (string) ($item['count'] ?? ''));
             [$done, $pdf, $wait] = [$pick($recorded), $pick($available), $pick($queued)];
+            // Portal hanya bisa dinavigasi sampai MAX_PAGE halaman, jadi sisa di atas batas itu tidak bisa di-download dari daftar ini.
+            $reachable = min($portal, self::MAX_PAGE * self::PER_PAGE);
+            $missing = max(0, $reachable - $done);
 
             return [
                 $label,
                 (string) $portal,
+                (string) $reachable,
                 (string) $done,
                 (string) $pdf,
                 (string) $wait,
                 (string) max(0, $done - $pdf - $wait),
-                (string) max(0, $portal - $done),
-                $portal > 0 ? number_format($done / $portal * 100, 4, ',', '.').'%' : '',
+                (string) $missing,
+                $reachable > 0 ? number_format(min(100, $done / $reachable * 100), 2, ',', '.').'%' : '',
+                $missing === 0 ? 'Sudah semua' : 'Belum',
             ];
         })->values()->all();
     }

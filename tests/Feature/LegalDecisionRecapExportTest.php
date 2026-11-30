@@ -75,7 +75,7 @@ class LegalDecisionRecapExportTest extends TestCase
         $service->storeLivePage($service->livePageParams([]), [
             'items' => [['judul' => 'X', 'url' => 'https://ma.test/x']],
             'sidebar_filters' => [['title' => 'Direktori', 'items' => [
-                ['label' => 'Semua Direktori', 'kategori' => '', 'count' => '1.000'],
+                ['label' => 'Semua Direktori', 'kategori' => '', 'count' => '7.767.564'],
                 ['label' => 'Perdata', 'kategori' => 'perdata', 'count' => '600'],
                 ['label' => 'Pajak', 'kategori' => 'pajak', 'count' => '400'],
             ]]],
@@ -86,14 +86,32 @@ class LegalDecisionRecapExportTest extends TestCase
         DownloadedLegalDecision::create(['user_id' => $user->id, 'title' => 'Q', 'source_url' => 'https://ma.test/q', 'classification' => 'Pajak', 'metadata' => ['queued_at' => now()->toIso8601String()]]);
 
         $this->assertSame([
-            ['Semua Direktori', '1000', '4', '0', '1', '3', '996', '0,4000%'],
-            ['Perdata', '600', '3', '0', '0', '3', '597', '0,5000%'],
-            ['Pajak', '400', '1', '0', '1', '0', '399', '0,2500%'],
+            ['Semua Direktori', '7767564', '9980', '4', '0', '1', '3', '9976', '0,04%', 'Belum'],
+            ['Perdata', '600', '600', '3', '0', '0', '3', '597', '0,50%', 'Belum'],
+            ['Pajak', '400', '400', '1', '0', '1', '0', '399', '0,25%', 'Belum'],
         ], app(LegalDecisionRecapExporter::class)->directoryRecap());
     }
 
     public function test_directory_recap_explains_missing_portal_cache(): void
     {
         $this->assertStringContainsString('belum ter-cache', app(LegalDecisionRecapExporter::class)->directoryRecap()[0][0]);
+    }
+
+    public function test_directory_recap_caps_portal_total_to_reachable_pages(): void
+    {
+        $user = User::factory()->create();
+        $service = app(LegalDecisionPdfService::class);
+        $service->storeLivePage($service->livePageParams([]), [
+            'items' => [['judul' => 'X', 'url' => 'https://ma.test/x']],
+            'sidebar_filters' => [['title' => 'Direktori', 'items' => [['label' => 'Pajak', 'kategori' => 'pajak', 'count' => '16.831']]]],
+        ]);
+        foreach (range(1, 9980) as $i) {
+            $rows[] = ['user_id' => $user->id, 'title' => 'P', 'source_url' => "https://ma.test/{$i}", 'classification' => 'Pajak', 'created_at' => now(), 'updated_at' => now()];
+        }
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DownloadedLegalDecision::insert($chunk);
+        }
+
+        $this->assertSame([['Pajak', '16831', '9980', '9980', '0', '0', '9980', '0', '100,00%', 'Sudah semua']], app(LegalDecisionRecapExporter::class)->directoryRecap());
     }
 }
