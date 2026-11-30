@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserActivityLog;
 use App\Services\AiClient;
 use App\Services\LegalDecisionPdfService;
+use App\Services\LegalDecisionRecapExporter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Smalot\PdfParser\Parser;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
 use function Illuminate\Support\defer;
@@ -700,6 +702,24 @@ class LegalDecisionController extends Controller
             'pageDescription' => 'Putusan Mahkamah Agung yang sudah diunduh dan tersimpan di database internal.',
             'emptyMessage' => 'Putusan akan muncul di sini setelah diunduh dari menu Putusan MA (langsung).',
         ]);
+    }
+
+    /**
+     * Excel rekap sudah/belum di-download per halaman portal untuk filter aktif (dari halaman Putusan MA langsung yang ter-cache).
+     */
+    public function exportRecap(Request $request, LegalDecisionRecapExporter $exporter): BinaryFileResponse
+    {
+        $userIdFilter = $request->filled('user_id') ? (int) $request->input('user_id') : null;
+        ['from' => $from, 'to' => $to, 'time_from' => $timeFrom, 'time_to' => $timeTo] = $this->recapDateRange($request);
+        // Sama dengan sidebar "Filter Pengunduh": non-admin hanya melihat dirinya sendiri.
+        $recap = $this->buildRecapStats($from, $to, $timeFrom, $timeTo, $userIdFilter);
+
+        return $exporter->download([
+            'kategori' => trim((string) $request->input('kategori', '')),
+            'peradilan' => trim((string) $request->input('peradilan', '')),
+            'periode' => trim((string) $request->input('periode', 'putus')),
+            'tahun' => $request->input('year'),
+        ], $recap['userDownloadStats'], $recap['recapPeriodLabel']);
     }
 
     /**

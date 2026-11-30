@@ -197,6 +197,7 @@ Route::middleware(['auth', 'verified', 'profile.complete'])->group(function () {
         Route::post('/legal-decisions/download-status', [LegalDecisionController::class, 'downloadStatus'])->name('legal-decisions.download-status');
         Route::post('/legal-decisions/ai-chat', [LegalDecisionController::class, 'aiChat'])->name('legal-decisions.ai-chat');
         Route::get('/legal-decisions/downloads', [LegalDecisionController::class, 'downloads'])->name('legal-decisions.downloads');
+        Route::get('/legal-decisions/downloads/export', [LegalDecisionController::class, 'exportRecap'])->name('legal-decisions.downloads.export');
         Route::get('/legal-decisions/downloads/recap-table', [LegalDecisionController::class, 'recapTablePartial'])->name('legal-decisions.downloads.recap-table');
         Route::post('/legal-decisions/downloads/{id}/refresh-year', [LegalDecisionController::class, 'refreshYear'])
             ->middleware('role:admin')->name('legal-decisions.downloads.refresh-year');

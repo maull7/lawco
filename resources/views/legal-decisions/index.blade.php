@@ -207,6 +207,7 @@
                     </div>
                     <x-button type="submit" variant="primary" class="w-full justify-center">Cari Putusan</x-button>
                 </form>
+                <x-button href="{{ route('legal-decisions.downloads.export', \Illuminate\Support\Arr::only($filters, ['kategori', 'peradilan', 'periode', 'year', 'user_id', 'recap_from', 'recap_to', 'recap_time_from', 'recap_time_to'])) }}" variant="outline" class="w-full justify-center mt-2">Export Rekap Excel (Sudah/Belum)</x-button>
                 @endif
             </x-card>
             @endif
