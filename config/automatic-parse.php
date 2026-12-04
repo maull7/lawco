@@ -13,4 +13,6 @@ return [
     'extract_time' => '22:00',
     'extract_queue' => 'ai-auto',
     'stale_batch_hours' => 6,
+    'extract_retry_hours' => 72,
+    'extract_stuck_hours' => 3,
 ];

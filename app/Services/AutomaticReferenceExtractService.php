@@ -94,8 +94,8 @@ class AutomaticReferenceExtractService
     }
 
     /**
-     * Fully parsed regulations that were never extracted (manually or automatically).
-     * Errored extractions are not retried automatically to avoid paying for the same failure nightly.
+     * Fully parsed regulations that were never extracted, then errored or stuck extractions
+     * whose last attempt is older than the retry delay, so one failure is not retried nightly.
      *
      * @param  array<int, int>  $sectorIds
      * @return array<int, int>
@@ -103,13 +103,32 @@ class AutomaticReferenceExtractService
     public function candidateIds(int $limit, array $sectorIds = []): array
     {
         return Regulation::query()
-            ->when($sectorIds !== [], fn (Builder $query) => $query->whereIn('sector_id', $sectorIds))
-            ->where('parse_status', 'complete')
-            ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('ai_job_status')
+            ->leftJoin('ai_job_status', fn ($join) => $join->on('ai_job_status.model_id', '=', 'regulations.id')
                 ->where('ai_job_status.model_type', (new Regulation)->getMorphClass())
-                ->whereColumn('ai_job_status.model_id', 'regulations.id')
                 ->where('ai_job_status.action', 'extract'))
-            ->orderBy('id')->limit($limit)->pluck('id')->all();
+            ->when($sectorIds !== [], fn (Builder $query) => $query->whereIn('regulations.sector_id', $sectorIds))
+            ->where('regulations.parse_status', 'complete')
+            ->where(fn ($query) => $query->whereNull('ai_job_status.id')
+                ->orWhere(fn ($query) => self::whereRetryable($query, 'ai_job_status.')))
+            ->orderByRaw('ai_job_status.id IS NULL DESC')->orderBy('regulations.id')
+            ->limit($limit)->pluck('regulations.id')->all();
+    }
+
+    /**
+     * Error lama atau status processing yang tertinggal (job hilang/timeout) boleh diekstrak ulang.
+     *
+     * @template TQuery of \Illuminate\Contracts\Database\Query\Builder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function whereRetryable($query, string $prefix = '')
+    {
+        return $query->where(fn ($query) => $query
+            ->where(fn ($query) => $query->where($prefix.'status', 'error')
+                ->where($prefix.'updated_at', '<', now()->subHours((int) config('automatic-parse.extract_retry_hours', 72))))
+            ->orWhere(fn ($query) => $query->where($prefix.'status', 'processing')
+                ->where($prefix.'updated_at', '<', now()->subHours((int) config('automatic-parse.extract_stuck_hours', 3)))));
     }
 
     /**

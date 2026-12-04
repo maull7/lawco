@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AiTokenLog;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -11,6 +12,9 @@ use Throwable;
 
 class AiClient
 {
+    /** Selama kredit OpenAI habis, langsung pakai fallback tanpa request OpenAI sia-sia. */
+    private const OPENAI_EXHAUSTED_KEY = 'ai:openai-credit-exhausted';
+
     public function __construct(private readonly HermesClient $hermes) {}
 
     /**
@@ -35,7 +39,7 @@ class AiClient
      */
     private function dispatch(array $payload, bool $allowGroq): array
     {
-        if (! config('ai.openai.api_key')) {
+        if (! config('ai.openai.api_key') || Cache::has(self::OPENAI_EXHAUSTED_KEY)) {
             if (! config('hermes.token') && $allowGroq && config('ai.groq.api_key')) {
                 return $this->normalize($this->request('groq', $payload), 'groq');
             }
@@ -54,6 +58,7 @@ class AiClient
 
         if ($this->creditExhausted($response)) {
             Log::notice('OpenAI credit exhausted; using Hermes fallback.');
+            Cache::put(self::OPENAI_EXHAUSTED_KEY, true, now()->addMinutes(30));
 
             return $this->hermes->complete($payload);
         }

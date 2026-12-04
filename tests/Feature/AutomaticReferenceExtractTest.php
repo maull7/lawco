@@ -72,6 +72,33 @@ class AutomaticReferenceExtractTest extends TestCase
         $this->assertSame($expected->modelKeys(), app(AutomaticReferenceExtractService::class)->candidateIds(10, [$sector->id]));
     }
 
+    public function test_old_errors_and_stuck_processing_are_retried_after_unextracted_regulations(): void
+    {
+        [$oldError, $recentError, $stuck, $recentProcessing, $fresh] = $this->regulations(5)->all();
+        AiJobStatus::begin($oldError, 'extract')->markFailed('Hermes down');
+        AiJobStatus::begin($recentError, 'extract')->markFailed('Hermes down');
+        AiJobStatus::begin($stuck, 'extract');
+        AiJobStatus::begin($recentProcessing, 'extract');
+        AiJobStatus::whereIn('model_id', [$oldError->id, $stuck->id])->toBase()->update(['updated_at' => now()->subDays(4)]);
+
+        $this->assertSame([$fresh->id, $oldError->id, $stuck->id], app(AutomaticReferenceExtractService::class)->candidateIds(10));
+    }
+
+    public function test_job_re_extracts_an_old_error(): void
+    {
+        $regulation = $this->regulations()->first();
+        AiJobStatus::begin($regulation, 'extract')->markFailed('Hermes down');
+        AiJobStatus::query()->toBase()->update(['updated_at' => now()->subDays(4)]);
+        $this->fakeAi([]);
+        $service = app(AutomaticReferenceExtractService::class);
+        $batch = $service->start(1);
+
+        $this->work();
+
+        $this->assertSame('complete', $service->historyDetail($batch->id)['documents'][0]['status']);
+        $this->assertSame('done', $regulation->aiStatus('extract')->status);
+    }
+
     public function test_job_stores_references_and_links_only_exact_same_year_matches(): void
     {
         $exact = $this->regulations(attributes: ['regulation_number' => '3/POJK.05/2015', 'year' => 2015, 'parse_status' => 'not_parsed'])->first();

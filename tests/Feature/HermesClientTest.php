@@ -87,6 +87,19 @@ class HermesClientTest extends TestCase
         ];
     }
 
+    public function test_exhausted_openai_credit_is_skipped_on_following_requests(): void
+    {
+        Http::fake([
+            'https://openai.test/v1/chat/completions' => Http::response(['error' => ['code' => 'insufficient_quota']], 429),
+            'http://hermes.test/v1/runs' => Http::response(['output' => 'Jawaban Hermes']),
+        ]);
+
+        app(AiClient::class)->complete($this->payload());
+        app(AiClient::class)->complete($this->payload());
+
+        Http::assertSentCount(3);
+    }
+
     public function test_rate_limit_does_not_trigger_credit_fallback(): void
     {
         Http::fake(['https://openai.test/v1/chat/completions' => Http::response(['error' => ['code' => 'rate_limit_exceeded']], 429)]);

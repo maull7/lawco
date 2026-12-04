@@ -53,7 +53,9 @@ class AutoExtractRegulationReferences implements ShouldQueue
             ['status' => 'processing'],
         );
         $isOwnRetry = $this->attempts() > 1 && $status->status === 'processing';
-        if (! $status->wasRecentlyCreated && ! $isOwnRetry) {
+        $isRetry = ! $status->wasRecentlyCreated && ! $isOwnRetry
+            && AutomaticReferenceExtractService::whereRetryable(AiJobStatus::whereKey($status->id))->update(['status' => 'processing', 'message' => null]) === 1;
+        if (! $status->wasRecentlyCreated && ! $isOwnRetry && ! $isRetry) {
             $this->record('skipped', 'Peraturan terkait sudah diekstrak atau sedang diproses.');
 
             return;
